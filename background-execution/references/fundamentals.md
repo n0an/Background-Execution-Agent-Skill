@@ -33,15 +33,15 @@ Cooperative apps are rewarded: the system observes which apps respond promptly t
 
 Beyond the moment-to-moment conditions above, the system gives each app a slowly depleting **energy budget** and **cellular-data budget** over the course of a day; background work draws from both. Two practical consequences:
 
-- **Keep each background refresh small.** Apple's guidance is to keep an app-refresh download under roughly 100 KB. Download only what is critical, and prefer Wi-Fi.
+- **Keep each background refresh small.** Apple's guidance is to keep cellular data under roughly 100 KB per refresh - a good target for both `BGAppRefreshTask` and background pushes. Download only what is critical (thumbnails, not full images), prefer Wi-Fi, and enqueue the rest as a discretionary `URLSession` transfer.
 - **Background App Refresh is usage-predicted.** The system uses on-device learning to run `BGAppRefreshTask` shortly before it expects the user to open the app, so refreshes are not evenly spaced through the day.
 
-The background mechanisms are gated by different subsets of factors, which is why they run at different rates and reliabilities (WWDC 2020 "Background Execution Demystified"):
+WWDC 2020 "Background Execution Demystified" names **seven factors** that gate background runtime: critically low battery, Low Power Mode, app usage, the App Switcher (force-quit), the Background App Refresh switch, system budgets (energy/data), and rate-limiting. Each mechanism is subject to a different subset, which is why they run at different rates and reliabilities:
 
-- **Background App Refresh** is gated by the most factors, including app-usage prediction and the user's Background App Refresh toggle, so it is the least predictable.
-- **Background processing tasks** are gated by app usage, force-quit, the Background App Refresh toggle, and rate-limiting; they run at system-friendly times (charging and idle).
-- **Background push** is *not* gated by app usage, but is throttled and delayed under rate-limiting (see `background-push.md`).
-- **Background `URLSession`** is *not* gated by app usage or rate-limiting; a discretionary transfer is effectively limited only by force-quit and the energy/data budget, which makes it the most dependable path for large transfers.
+- **Background App Refresh** is subject to **all seven**, so it is the least predictable.
+- **Background processing tasks** are not gated by battery / Low Power Mode / energy budget (they run while charging and idle), but require the user to have opened the app within roughly the last two weeks; with daily charging, daily execution is achievable.
+- **Background push** is *not* gated by app usage, but is throttled and delayed by rate-limiting (see `background-push.md`).
+- **Background `URLSession`** is *not* gated by app usage. A **non-discretionary** transfer ("I need it now") is held back by almost nothing - essentially force-quit plus a greatly relaxed system budget - so it is the most dependable path; a **discretionary** transfer is deliberately deferred by the system to optimal conditions (Wi-Fi, charging), trading promptness for lower battery and data cost.
 
 Levers that earn more runtime: **signal completion immediately** (call the completion handler / `setTaskCompleted`) so the system can suspend you into a low-power state, avoid waking unneeded hardware (GPS, accelerometer), serialize work so it finishes fast, and minimize cellular data.
 
